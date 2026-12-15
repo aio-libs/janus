@@ -370,15 +370,19 @@ class TestMixedMode:
     @pytest.mark.asyncio
     async def test_wait_closed_with_pending_tasks(self):
         q = janus.Queue()
+        started = asyncio.Event()
 
         async def getter():
+            started.set()
             await q.async_q.get()
 
         task = asyncio.create_task(getter())
-        await asyncio.sleep(0.01)
+        await started.wait()
         q.shutdown()
-        # q._pending is not empty now
+        closed_before_notification = q.closed
         await q.wait_closed()
+        assert q.closed
 
         with pytest.raises(janus.AsyncQueueShutDown):
             await task
+        assert not closed_before_notification
