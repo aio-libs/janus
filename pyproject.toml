@@ -40,7 +40,7 @@ classifiers = [
 [dependency-groups]
 dev = [
     "coverage==7.17.5",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-codspeed==5.1.0",
