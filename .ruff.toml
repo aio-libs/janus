@@ -1,0 +1,18 @@
+line-length = 88
+target-version = "py311"
+
+[lint]
+select = [
+  "B",  # flake8-bugbear
+  "E",  # pycodestyle errors
+  "F",  # pyflakes
+  "I",  # isort
+  "S",  # flake8-bandit
+  "UP",  # pyupgrade
+  "W",  # pycodestyle warnings
+]
+
+[lint.per-file-ignores]
+"tests/**" = [
+  "S101",
+]
