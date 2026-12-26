@@ -1,0 +1,1 @@
+Moved the Ruff configuration from ``pyproject.toml`` into a standalone ``.ruff.toml``, with no change to the enforced rules.
