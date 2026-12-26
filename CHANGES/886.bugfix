@@ -1,0 +1,2 @@
+Fixed a hang on Python 3.11 and 3.12 when an async getter or putter was
+cancelled after being notified, leaving the next waiter blocked.

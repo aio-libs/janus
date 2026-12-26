@@ -281,6 +281,40 @@ class TestQueueGetTests:
         await close(_q)
 
     @pytest.mark.asyncio
+    async def test_cancel_notified_getter(self):
+        queue = janus.Queue()
+        q = queue.async_q
+        first = asyncio.create_task(q.get())
+        second = asyncio.create_task(q.get())
+        await asyncio.sleep(0)  # Both getters are waiting.
+
+        await q.put(42)
+        first.cancel()  # Notified, but has not taken the item yet.
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        async with asyncio.timeout(1):
+            assert await second == 42
+        await close(queue)
+
+    @pytest.mark.asyncio
+    async def test_cancel_notified_putter(self):
+        queue = janus.Queue(maxsize=1)
+        q = queue.async_q
+        await q.put(0)
+        first = asyncio.create_task(q.put(1))
+        second = asyncio.create_task(q.put(2))
+        await asyncio.sleep(0)  # Both putters are waiting.
+
+        assert await q.get() == 0
+        first.cancel()  # Notified, but has not filled the free slot yet.
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        async with asyncio.timeout(1):
+            await second
+        assert q.get_nowait() == 2
+        await close(queue)
+
+    @pytest.mark.asyncio
     async def test_get_with_waiting_putters(self):
         loop = asyncio.get_running_loop()
         _q = janus.Queue(maxsize=1)
