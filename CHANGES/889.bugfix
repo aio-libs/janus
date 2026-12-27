@@ -1,0 +1,1 @@
+Fixed ``Queue.closed`` reporting success before scheduled shutdown notifications had finished.

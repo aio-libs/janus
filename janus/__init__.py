@@ -126,6 +126,7 @@ class Queue(Generic[T]):
         self._async_tasks_done_waiting = 0
 
         self._pending: deque[asyncio.Future[None]] = deque()
+        self._pending_notifications = 0
 
         self._sync_queue = _SyncQueueProxy(self)
         self._async_queue = _AsyncQueueProxy(self)
@@ -186,19 +187,17 @@ class Queue(Generic[T]):
 
     async def wait_closed(self) -> None:
         """Wait for finishing all pending activities"""
-        # should be called from loop after close().
-        # Nobody should put/get at this point,
-        # so lock acquiring is not required
-        if not self._is_shutdown:
-            raise RuntimeError("Waiting for non-closed queue")
-        # give a chance for the task-done callbacks
-        # of async tasks created inside
-        # _notify_async()
-        # methods to be executed.
-        await asyncio.sleep(0)
-        if not self._pending:
-            return
-        await asyncio.wait(self._pending)
+        with self._sync_mutex:
+            if not self._is_shutdown:
+                raise RuntimeError("Waiting for non-closed queue")
+            if self._pending_notifications:
+                self._get_loop()
+        while not self.closed:
+            if self._pending:
+                await asyncio.wait(self._pending)
+            else:
+                # Scheduled notifications have not become tasks yet.
+                await asyncio.sleep(0)
 
     async def aclose(self) -> None:
         """Shutdown the queue and wait for actual shutting down"""
@@ -207,7 +206,8 @@ class Queue(Generic[T]):
 
     @property
     def closed(self) -> bool:
-        return self._is_shutdown and not self._pending
+        with self._sync_mutex:
+            return self._is_shutdown and not self._pending_notifications
 
     @property
     def maxsize(self) -> int:
@@ -251,8 +251,13 @@ class Queue(Generic[T]):
         self, loop: asyncio.AbstractEventLoop, method: Callable[[], None]
     ) -> None:
         task = loop.create_task(self._do_async_notifier(method))
-        task.add_done_callback(self._pending.remove)
+        task.add_done_callback(self._finish_async_notifier)
         self._pending.append(task)
+
+    def _finish_async_notifier(self, task: asyncio.Future[None]) -> None:
+        self._pending.remove(task)
+        with self._sync_mutex:
+            self._pending_notifications -= 1
 
     def _notify_async(self, method: Callable[[], None]) -> None:
         # Warning!
@@ -263,6 +268,7 @@ class Queue(Generic[T]):
             # async API is not available, nothing to notify
             return
         loop.call_soon_threadsafe(self._setup_async_notifier, loop, method)
+        self._pending_notifications += 1
 
 
 class _SyncQueueProxy(SyncQueue[T]):
