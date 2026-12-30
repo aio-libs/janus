@@ -555,6 +555,12 @@ class _AsyncQueueProxy(AsyncQueue[T]):
                     parent._sync_mutex.release()
                     try:
                         await parent._async_not_full.wait()
+                    except asyncio.CancelledError:
+                        # Before Python 3.13 Condition.wait() could lose a
+                        # notification if cancelled just after being woken.
+                        if sys.version_info < (3, 13):
+                            parent._async_not_full.notify()
+                        raise
                     finally:
                         parent._sync_mutex.acquire()
                         parent._async_not_full_waiting -= 1
@@ -605,6 +611,10 @@ class _AsyncQueueProxy(AsyncQueue[T]):
                     parent._sync_mutex.release()
                     try:
                         await parent._async_not_empty.wait()
+                    except asyncio.CancelledError:
+                        if sys.version_info < (3, 13):
+                            parent._async_not_empty.notify()
+                        raise
                     finally:
                         parent._sync_mutex.acquire()
                         parent._async_not_empty_waiting -= 1
